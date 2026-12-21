@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<title>Tabata Timer</title>
+<style>
+  :root {
+    --bg: #111418; --card: #1a1f26; --line: #2a313b; --text: #f2f4f7; --muted: #8b95a3;
+    --prep: #f5b82e; --work: #ef4a4a; --rest: #2fbf71; --sess: #4a8cff; --fin: #a06bff; --done: #2fbf71;
+    --accent: var(--prep);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom); }
+  .app { max-width: 520px; margin: 0 auto; padding: 16px 0 32px; }
+  h1 { font-size: 18px; margin: 4px 0 16px; letter-spacing: .5px; color: var(--muted); font-weight: 600; text-align: center; }
+
+  .display { border-radius: 24px; padding: 28px 16px 22px; text-align: center; background: var(--card);
+    border: 2px solid var(--accent); transition: border-color .25s, background .25s; }
+  .display.running { background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+  .phase { font-size: 22px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); min-height: 30px; }
+  .time { font-size: clamp(88px, 28vw, 140px); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; margin: 6px 0; }
+  .meta { display: flex; justify-content: center; gap: 22px; color: var(--muted); font-size: 15px; flex-wrap: wrap; }
+  .meta b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; margin: 18px 4px 0; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s linear; }
+
+  .controls { display: flex; gap: 10px; margin: 16px 0; }
+  button { font: inherit; color: var(--text); border: 0; border-radius: 14px; cursor: pointer; }
+  .btn { flex: 1; padding: 16px; font-size: 18px; font-weight: 700; background: var(--card); border: 1px solid var(--line); }
+  .btn.primary { background: var(--accent); color: #111; border-color: transparent; flex: 2; }
+  .btn:disabled { opacity: .35; cursor: default; }
+
+  .settings { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 6px 16px; }
+  .settings.locked { opacity: .45; pointer-events: none; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .lab { flex: 1; min-width: 0; }
+  .lab strong { display: block; font-size: 16px; }
+  .lab small { color: var(--muted); font-size: 12px; }
+  .step { display: flex; align-items: center; gap: 6px; }
+  .step button { width: 40px; height: 40px; background: var(--line); font-size: 22px; font-weight: 700; }
+  .step input { width: 62px; height: 40px; text-align: center; font: inherit; font-size: 18px; font-weight: 700;
+    color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; -moz-appearance: textfield; }
+  .step input::-webkit-outer-spin-button, .step input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .unit { width: 22px; color: var(--muted); font-size: 13px; }
+
+  .opts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .chip { flex: 1; padding: 12px; font-size: 14px; background: var(--card); border: 1px solid var(--line); color: var(--muted); }
+  .chip.on { color: var(--text); border-color: var(--sess); }
+  .summary { text-align: center; color: var(--muted); font-size: 14px; margin: 14px 0 0; }
+  .summary b { color: var(--text); }
+  .hint { text-align: center; color: var(--muted); font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>⏱ TABATA TIMER</h1>
+
+  <section class="display" id="display">
+    <div class="phase" id="phase">Listo</div>
+    <div class="time" id="time">00:10</div>
+    <div class="meta">
+      <span>Sesión <b id="mSess">1/1</b></span>
+      <span>Rep <b id="mRep">1/8</b></span>
+      <span>Restante <b id="mTotal">00:00</b></span>
+    </div>
+    <div class="bar"><i id="barFill"></i></div>
+  </section>
+
+  <div class="controls">
+    <button class="btn" id="btnReset" title="Reiniciar">↺</button>
+    <button class="btn primary" id="btnMain">▶ Empezar</button>
+    <button class="btn" id="btnSkip" title="Saltar fase">⏭</button>
+  </div>
+
+  <section class="settings" id="settings"></section>
+
+  <div class="opts">
+    <button class="chip on" id="optSound">🔊 Sonido</button>
+    <button class="chip on" id="optVibe">📳 Vibración</button>
+    <button class="chip on" id="optWake">💡 Pantalla activa</button>
+  </div>
+  <p class="summary" id="summary"></p>
+  <p class="hint">Atajos: Espacio = iniciar/pausar · → = saltar · R = reiniciar</p>
+</div>
+
+<script>
+(() => {
+  // ---------- Configuración ----------
+  const FIELDS = [
+    { key: 'prep',        label: 'Prepárate',            sub: 'Cuenta atrás inicial',          color: 'var(--prep)', step: 5, min: 0,  max: 600, unit: 's' },
+    { key: 'work',        label: 'Trabajo',              sub: 'Tiempo de esfuerzo',            color: 'var(--work)', step: 5, min: 1,  max: 600, unit: 's' },
+    { key: 'rest',        label: 'Descanso',             sub: 'Entre repeticiones',            color: 'var(--rest)', step: 5, min: 0,  max: 600, unit: 's' },
+    { key: 'reps',        label: 'Repeticiones',         sub: 'Rondas por sesión',             color: 'var(--text)', step: 1, min: 1,  max: 99,  unit: '×' },
+    { key: 'sessions',    label: 'Sesiones',             sub: 'Bloques de repeticiones',       color: 'var(--sess)', step: 1, min: 1,  max: 50,  unit: '×' },
+    { key: 'sessionRest', label: 'Descanso entre sesiones', sub: 'Pausa larga entre bloques',  color: 'var(--sess)', step: 5, min: 0,  max: 900, unit: 's' },
+    { key: 'finish',      label: 'Finalizado',           sub: 'Enfriamiento al terminar',      color: 'var(--fin)',  step: 5, min: 0,  max: 900, unit: 's' },
+  ];
+  const DEFAULTS = { prep: 10, work: 20, rest: 10, reps: 8, sessions: 1, sessionRest: 60, finish: 30,
+                     sound: true, vibe: true, wake: true };
+  const STORE = 'tabata-timer-v1';
+  let cfg = { ...DEFAULTS };
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch (e) {}
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify(cfg)); } catch (e) {} };
+
+  // ---------- Utilidades ----------
+  const $ = id => document.getElementById(id);
+  const fmt = s => { s = Math.max(0, Math.ceil(s)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  // ---------- UI de ajustes ----------
+  const settingsEl = $('settings');
+  FIELDS.forEach(f => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `
+      <span class="dot" style="background:${f.color}"></span>
+      <div class="lab"><strong>${f.label}</strong><small>${f.sub}</small></div>
+      <div class="step">
+        <button data-d="-1" aria-label="menos">−</button>
+        <input type="number" inputmode="numeric" min="${f.min}" max="${f.max}" value="${cfg[f.key]}" data-k="${f.key}">
+        <button data-d="1" aria-label="más">+</button>
+      </div>
+      <span class="unit">${f.unit}</span>`;
+    const input = row.querySelector('input');
+    const set = v => { cfg[f.key] = clamp(Math.round(Number(v) || 0), f.min, f.max); input.value = cfg[f.key]; save(); onConfigChange(); };
+    row.querySelectorAll('button').forEach(b => b.onclick = () => set(cfg[f.key] + f.step * Number(b.dataset.d)));
+    input.onchange = () => set(input.value);
+    settingsEl.appendChild(row);
+  });
+
+  // ---------- Línea de tiempo ----------
+  function buildTimeline() {
+    const t = [];
+    if (cfg.prep > 0) t.push({ type: 'prep', label: 'Prepárate', dur: cfg.prep, s: 1, r: 1 });
+    for (let s = 1; s <= cfg.sessions; s++) {
+      for (let r = 1; r <= cfg.reps; r++) {
+        t.push({ type: 'work', label: 'Trabajo', dur: cfg.work, s, r });
+        const lastRep = r === cfg.reps;
+        if (!lastRep && cfg.rest > 0) t.push({ type: 'rest', label: 'Descanso', dur: cfg.rest, s, r });
+      }
+      if (s < cfg.sessions && cfg.sessionRest > 0) t.push({ type: 'sess', label: 'Descanso de sesión', dur: cfg.sessionRest, s: s + 1, r: 1 });
+    }
+    if (cfg.finish > 0) t.push({ type: 'fin', label: 'Finalizado', dur: cfg.finish, s: cfg.sessions, r: cfg.reps });
+    return t;
+  }
+  const COLORS = { prep: 'var(--prep)', work: 'var(--work)', rest: 'var(--rest)', sess: 'var(--sess)', fin: 'var(--fin)', done: 'var(--done)', idle: 'var(--prep)' };
+
+  // ---------- Estado ----------
+  let tl = [], idx = 0, remaining = 0, endAt = 0, running = false, finished = false, timer = null, lastBeepSec = null;
+
+  function resetState() {
+    clearInterval(timer); timer = null; running = false; finished = false;
+    tl = buildTimeline(); idx = 0;
+    remaining = tl.length ? tl[0].dur : 0;
+    lastBeepSec = null;
+    releaseWake();
+    render();
+  }
+
+  function totalLeft() {
+    let sum = remaining;
+    for (let i = idx + 1; i < tl.length; i++) sum += tl[i].dur;
+    return finished ? 0 : sum;
+  }
+
+  function render() {
+    const ph = tl[idx];
+    const disp = $('display');
+    disp.classList.toggle('running', running);
+    let type = finished ? 'done' : (running || idx > 0 || remaining < (ph ? ph.dur : 0)) && ph ? ph.type : (ph ? ph.type : 'idle');
+    if (!running && !finished && idx === 0 && ph && remaining === ph.dur) type = 'idle';
+    disp.style.setProperty('--accent', COLORS[type]);
+    $('phase').textContent = finished ? '¡Completado!' : (type === 'idle' ? 'Listo' : ph.label);
+    $('time').textContent = finished ? '00:00' : fmt(remaining);
+    const cur = ph || { s: 1, r: 1 };
+    $('mSess').textContent = `${finished ? cfg.sessions : cur.s}/${cfg.sessions}`;
+    $('mRep').textContent = `${finished ? cfg.reps : cur.r}/${cfg.reps}`;
+    $('mTotal').textContent = fmt(totalLeft());
+    $('barFill').style.width = finished ? '100%' : (ph && ph.dur ? ((1 - remaining / ph.dur) * 100) + '%' : '0%');
+    $('btnMain').textContent = finished ? '↺ Otra vez' : running ? '⏸ Pausa' : (idx === 0 && ph && remaining === ph.dur ? '▶ Empezar' : '▶ Seguir');
+    $('btnSkip').disabled = finished || !tl.length;
+    settingsEl.classList.toggle('locked', running);
+    document.title = running ? `${fmt(remaining)} · ${$('phase').textContent}` : 'Tabata Timer';
+  }
+
+  function onConfigChange() {
+    if (running) return;
+    resetState(); updateSummary();
+  }
+
+  function updateSummary() {
+    const total = buildTimeline().reduce((a, p) => a + p.dur, 0);
+    $('summary').innerHTML = `${cfg.sessions} sesión(es) × ${cfg.reps} reps · duración total <b>${fmt(total)}</b>`;
+  }
+
+  // ---------- Audio / vibración ----------
+  let ac = null;
+  function beep(freq = 880, ms = 150, vol = 0.35) {
+    if (!cfg.sound) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol, ac.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + ms / 1000);
+      o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + ms / 1000);
+    } catch (e) {}
+  }
+  const vibe = p => { if (cfg.vibe && navigator.vibrate) navigator.vibrate(p); };
+  function phaseSound(type) {
+    if (type === 'work') { beep(1200, 450, 0.45); vibe([300]); }
+    else if (type === 'done') { beep(660, 200); setTimeout(() => beep(880, 200), 220); setTimeout(() => beep(1320, 500), 440); vibe([200, 100, 200, 100, 400]); }
+    else { beep(600, 300); vibe([150]); }
+  }
+
+  // ---------- Wake Lock ----------
+  let wake = null;
+  async function requestWake() { try { if (cfg.wake && 'wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } } catch (e) {} }
+  function releaseWake() { try { wake && wake.release(); } catch (e) {} wake = null; }
+  document.addEventListener('visibilitychange', () => { if (running && document.visibilityState === 'visible') requestWake(); });
+
+  // ---------- Motor ----------
+  function tick() {
+    remaining = (endAt - performance.now()) / 1000;
+    const sec = Math.ceil(remaining);
+    if (remaining > 0 && sec <= 3 && sec >= 1 && sec !== lastBeepSec) { lastBeepSec = sec; beep(800, 90, 0.25); }
+    if (remaining <= 0) { nextPhase(); return; }
+    render();
+  }
+
+  function startPhaseTimer() { endAt = performance.now() + remaining * 1000; }
+
+  function nextPhase() {
+    idx++;
+    lastBeepSec = null;
+    if (idx >= tl.length) {
+      finished = true; running = false; clearInterval(timer); timer = null; remaining = 0;
+      releaseWake(); phaseSound('done'); render(); return;
+    }
+    remaining = tl[idx].dur;
+    startPhaseTimer();
+    phaseSound(tl[idx].type);
+    render();
+  }
+
+  function start() {
+    if (!tl.length) return;
+    if (ac && ac.state === 'suspended') ac.resume();
+    if (finished) { resetState(); }
+    running = true;
+    const fresh = idx === 0 && remaining === tl[0].dur;
+    startPhaseTimer();
+    if (fresh) phaseSound(tl[0].type);
+    clearInterval(timer); timer = setInterval(tick, 100);
+    requestWake(); render();
+  }
+  function pause() { running = false; clearInterval(timer); timer = null; releaseWake(); render(); }
+
+  $('btnMain').onclick = () => { if (finished) { resetState(); start(); } else running ? pause() : start(); };
+  $('btnReset').onclick = () => resetState();
+  $('btnSkip').onclick = () => {
+    if (finished || !tl.length) return;
+    if (running) nextPhase();
+    else { idx++; if (idx >= tl.length) { finished = true; remaining = 0; } else remaining = tl[idx].dur; render(); }
+  };
+
+  // ---------- Opciones ----------
+  [['optSound', 'sound'], ['optVibe', 'vibe'], ['optWake', 'wake']].forEach(([id, k]) => {
+    const el = $(id); el.classList.toggle('on', !!cfg[k]);
+    el.onclick = () => { cfg[k] = !cfg[k]; el.classList.toggle('on', cfg[k]); save(); if (k === 'wake') { cfg.wake ? running && requestWake() : releaseWake(); } if (k === 'sound' && cfg.sound) beep(); };
+  });
+
+  // ---------- Atajos ----------
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space') { e.preventDefault(); $('btnMain').click(); }
+    else if (e.code === 'ArrowRight') $('btnSkip').click();
+    else if (e.key.toLowerCase() === 'r') $('btnReset').click();
+  });
+
+  resetState(); updateSummary();
+})();
+</script>
+</body>
+</html>
